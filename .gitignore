@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Datos y credenciales: nunca se versionan
+*.csv
+*.parquet
+.env
+*.token
+.databrickscfg
+
+# Sistema
+.DS_Store
+Thumbs.db
+desktop.ini

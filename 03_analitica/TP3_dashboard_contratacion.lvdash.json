@@ -1,0 +1,2062 @@
+{
+  "datasets": [
+    {
+      "name": "ds_contratos",
+      "displayName": "Contratos (Gold)",
+      "queryLines": [
+        "SELECT id_contrato, entidad, ciudad, proveedor, documento_proveedor, modalidad_de_contratacion, tipo_de_contrato, estado_contrato,\n",
+        "       fecha_firma, DATE_TRUNC('MONTH', fecha_firma) AS mes_fecha, anio, anio_mes, nombre_dia, valor_contrato, valor_pagado, duracion_dias, dias_publicacion_a_firma, es_festivo, es_dia_habil,\n",
+        "       valor_contrato / 1e12 AS valor_billones, valor_pagado / 1e12 AS pagado_billones,\n",
+        "       CASE WHEN es_pyme THEN 'Pyme' ELSE 'Grande / sin dato' END AS tipo_proveedor,\n",
+        "       CASE WHEN valor_contrato < 1e7 THEN '1. < 10 M' WHEN valor_contrato < 5e7 THEN '2. 10-50 M' WHEN valor_contrato < 1e8 THEN '3. 50-100 M'\n",
+        "            WHEN valor_contrato < 1e9 THEN '4. 100 M - 1.000 M' ELSE '5. > 1.000 M' END AS rango_valor,\n",
+        "       CASE WHEN es_festivo THEN 'Festivo' WHEN NOT es_dia_habil THEN 'Fin de semana' ELSE 'Día hábil' END AS tipo_dia,\n",
+        "       CASE nombre_dia WHEN 'Monday' THEN '1 Lun' WHEN 'Tuesday' THEN '2 Mar' WHEN 'Wednesday' THEN '3 Mié' WHEN 'Thursday' THEN '4 Jue'\n",
+        "            WHEN 'Friday' THEN '5 Vie' WHEN 'Saturday' THEN '6 Sáb' ELSE '7 Dom' END AS dia_semana\n",
+        "FROM contratacion_publica.gold.fact_contratos WHERE fecha_firma IS NOT NULL\n"
+      ]
+    },
+    {
+      "name": "ds_kpis",
+      "displayName": "Indicadores globales",
+      "queryLines": [
+        "SELECT COUNT(*) AS contratos, ROUND(SUM(valor_contrato)/1e12, 1) AS valor_billones, ROUND(SUM(valor_pagado)/1e12, 1) AS pagado_billones,\n",
+        "       ROUND(SUM(valor_pagado)/SUM(valor_contrato)*100, 1) AS pct_pagado, COUNT(DISTINCT entidad) AS entidades, COUNT(DISTINCT documento_proveedor) AS proveedores\n",
+        "FROM contratacion_publica.gold.fact_contratos WHERE fecha_firma IS NOT NULL\n"
+      ]
+    },
+    {
+      "name": "ds_por_anio",
+      "displayName": "Resumen por año",
+      "queryLines": [
+        "SELECT anio, COUNT(*) AS contratos, ROUND(SUM(valor_contrato)/1e12, 2) AS valor_billones, ROUND(SUM(valor_pagado)/SUM(valor_contrato)*100, 1) AS pct_pagado\n",
+        "FROM contratacion_publica.gold.fact_contratos WHERE anio IS NOT NULL GROUP BY anio ORDER BY anio\n"
+      ]
+    },
+    {
+      "name": "ds_entidades",
+      "displayName": "Resumen por entidad y mes (Gold agregada)",
+      "queryLines": [
+        "SELECT entidad, anio, anio_mes, contratos, valor_contratado, valor_contratado/1e12 AS valor_billones, valor_pagado, contratos_pyme, firmados_en_festivo FROM contratacion_publica.gold.contratacion_mensual_entidad\n"
+      ]
+    },
+    {
+      "name": "ds_top_entidades",
+      "displayName": "Top 15 entidades",
+      "queryLines": [
+        "SELECT entidad, SUM(contratos) AS contratos, ROUND(SUM(valor_contratado)/1e12, 2) AS valor_billones,\n",
+        "       ROUND(SUM(valor_pagado)/1e12, 2) AS pagado_billones,\n",
+        "       ROUND(SUM(valor_pagado)/SUM(valor_contratado)*100, 1) AS pct_pagado, SUM(contratos_pyme) AS contratos_pyme\n",
+        "FROM contratacion_publica.gold.contratacion_mensual_entidad GROUP BY entidad ORDER BY SUM(valor_contratado) DESC\n"
+      ]
+    },
+    {
+      "name": "ds_top_proveedores",
+      "displayName": "Top 15 proveedores",
+      "queryLines": [
+        "SELECT proveedor, anio, modalidad_de_contratacion, COUNT(*) AS contratos, ROUND(SUM(valor_contrato)/1e9, 1) AS valor_miles_millones,\n",
+        "       ROUND(SUM(valor_pagado)/SUM(valor_contrato)*100, 1) AS pct_pagado, COUNT(DISTINCT entidad) AS entidades\n",
+        "FROM contratacion_publica.gold.fact_contratos WHERE proveedor IS NOT NULL GROUP BY 1, 2, 3 ORDER BY SUM(valor_contrato) DESC\n"
+      ]
+    },
+    {
+      "name": "ds_modalidad",
+      "displayName": "Tiempos por modalidad",
+      "queryLines": [
+        "SELECT modalidad_de_contratacion, COUNT(*) AS contratos, ROUND(AVG(dias_publicacion_a_firma), 1) AS dias_publicacion_a_firma\n",
+        "FROM contratacion_publica.gold.fact_contratos WHERE dias_publicacion_a_firma BETWEEN 0 AND 365 GROUP BY 1 HAVING COUNT(*) > 500\n"
+      ]
+    },
+    {
+      "name": "ds_tipo",
+      "displayName": "Duración por tipo de contrato",
+      "queryLines": [
+        "SELECT tipo_de_contrato, COUNT(*) AS contratos, ROUND(AVG(duracion_dias), 0) AS duracion_dias\n",
+        "FROM contratacion_publica.gold.fact_contratos WHERE duracion_dias BETWEEN 0 AND 3650 GROUP BY 1 HAVING COUNT(*) > 500\n"
+      ]
+    },
+    {
+      "name": "ds_dql",
+      "displayName": "Rechazados por calidad (DQL)",
+      "queryLines": [
+        "SELECT 'Contratos' AS tabla, array_join(error_reasons, ' + ') AS motivo, COUNT(*) AS registros FROM contratacion_publica.dql.contratos_rechazados GROUP BY 1, 2\n",
+        "UNION ALL SELECT 'Procesos', array_join(error_reasons, ' + '), COUNT(*) FROM contratacion_publica.dql.procesos_rechazados GROUP BY 1, 2\n"
+      ]
+    },
+    {
+      "name": "ds_top15",
+      "displayName": "Top 15 entidades (fijo)",
+      "queryLines": [
+        "SELECT entidad, SUM(contratos) AS contratos, ROUND(SUM(valor_contratado)/1e12, 2) AS valor_billones,\n",
+        "       ROUND(SUM(valor_pagado)/1e12, 2) AS pagado_billones, ROUND(SUM(valor_pagado)/SUM(valor_contratado)*100, 1) AS pct_pagado,\n",
+        "       SUM(contratos_pyme) AS contratos_pyme\n",
+        "FROM contratacion_publica.gold.contratacion_mensual_entidad GROUP BY entidad ORDER BY SUM(valor_contratado) DESC LIMIT 15\n"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "p1",
+      "displayName": "1 · Quién, cuánto y a quién",
+      "layout": [
+        {
+          "widget": {
+            "name": "t1",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Contratación pública en Antioquia — SECOP II\n",
+                "**Pregunta de negocio:** ¿qué entidades contratan más, por cuánto, a qué tipo de proveedor y cuánto se ha pagado?  ·  Capa Gold · 2017 → hoy. Los filtros aplican a los gráficos; los indicadores de arriba son globales."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f_anio",
+            "queries": [
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_anio",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "anio",
+                      "expression": "`anio`"
+                    },
+                    {
+                      "name": "anio_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b5ab6adbc12871f885_anio",
+                "query": {
+                  "datasetName": "ds_entidades",
+                  "fields": [
+                    {
+                      "name": "anio",
+                      "expression": "`anio`"
+                    },
+                    {
+                      "name": "anio_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b6b498fabc326364fd_anio",
+                "query": {
+                  "datasetName": "ds_top_proveedores",
+                  "fields": [
+                    {
+                      "name": "anio",
+                      "expression": "`anio`"
+                    },
+                    {
+                      "name": "anio_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Año de firma"
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "anio",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_anio"
+                  },
+                  {
+                    "fieldName": "anio",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b5ab6adbc12871f885_anio"
+                  },
+                  {
+                    "fieldName": "anio",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b6b498fabc326364fd_anio"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_entidad",
+            "queries": [
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_entidad",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "entidad",
+                      "expression": "`entidad`"
+                    },
+                    {
+                      "name": "entidad_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b5ab6adbc12871f885_entidad",
+                "query": {
+                  "datasetName": "ds_entidades",
+                  "fields": [
+                    {
+                      "name": "entidad",
+                      "expression": "`entidad`"
+                    },
+                    {
+                      "name": "entidad_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Entidad"
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "entidad",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_entidad"
+                  },
+                  {
+                    "fieldName": "entidad",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b5ab6adbc12871f885_entidad"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f_modalidad",
+            "queries": [
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_modalidad_de_contratacion",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "modalidad_de_contratacion",
+                      "expression": "`modalidad_de_contratacion`"
+                    },
+                    {
+                      "name": "modalidad_de_contratacion_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b6b498fabc326364fd_modalidad_de_contratacion",
+                "query": {
+                  "datasetName": "ds_top_proveedores",
+                  "fields": [
+                    {
+                      "name": "modalidad_de_contratacion",
+                      "expression": "`modalidad_de_contratacion`"
+                    },
+                    {
+                      "name": "modalidad_de_contratacion_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Modalidad",
+                  "fields": []
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "modalidad_de_contratacion",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_modalidad_de_contratacion"
+                  },
+                  {
+                    "fieldName": "modalidad_de_contratacion",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b6b498fabc326364fd_modalidad_de_contratacion"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "k1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "SUM(`contratos`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Contratos"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Contratos"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "SUM(`valor_billones`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Valor contratado (billones COP)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Valor contratado (billones COP)"
+              }
+            }
+          },
+          "position": {
+            "x": 1,
+            "y": 3,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "SUM(`pagado_billones`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Pagado (billones COP)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Pagado (billones COP)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 3,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "SUM(`pct_pagado`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "% pagado"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% pagado"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 3,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "SUM(`entidades`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Entidades"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Entidades"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 3,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "k6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_kpis",
+                  "fields": [
+                    {
+                      "name": "v",
+                      "expression": "SUM(`proveedores`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "v",
+                  "displayName": "Proveedores"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Proveedores"
+              }
+            }
+          },
+          "position": {
+            "x": 5,
+            "y": 3,
+            "width": 1,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "g1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "mes_fecha",
+                      "expression": "`mes_fecha`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "mes_fecha",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Mes de firma"
+                },
+                "y": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Contratos"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Contratos firmados por mes"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 4,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "g2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "anio",
+                      "expression": "`anio`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "SUM(`valor_billones`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "anio",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Año"
+                },
+                "y": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Billones"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Valor contratado por año (billones COP)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 7,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "g3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_entidades",
+                  "fields": [
+                    {
+                      "name": "sum(valor_billones)",
+                      "expression": "SUM(`valor_billones`)"
+                    },
+                    {
+                      "name": "entidad",
+                      "expression": "`entidad`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Top 15 entidades por valor contratado (billones COP)",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(valor_billones)",
+                  "displayName": "Billones",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "entidad",
+                  "displayName": "Entidad",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "number": 15,
+                      "type": "number-of-categories"
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "g4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_top_proveedores",
+                  "fields": [
+                    {
+                      "name": "sum(valor_miles_millones)",
+                      "expression": "SUM(`valor_miles_millones`)"
+                    },
+                    {
+                      "name": "proveedor",
+                      "expression": "`proveedor`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "value": "Top 15 proveedores por valor (miles de millones COP)",
+                  "fields": []
+                }
+              },
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "sum(valor_miles_millones)",
+                  "displayName": "Miles de millones",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "proveedor",
+                  "displayName": "Proveedor",
+                  "scale": {
+                    "type": "categorical",
+                    "categorySize": {
+                      "number": 15,
+                      "type": "number-of-categories"
+                    },
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "g5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "y",
+                      "expression": "SUM(`valor_billones`)"
+                    },
+                    {
+                      "name": "tipo_proveedor",
+                      "expression": "`tipo_proveedor`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Valor contratado: pymes vs grandes"
+                },
+                "color": {
+                  "fieldName": "tipo_proveedor",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "tipo_proveedor"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Valor contratado: pymes vs grandes"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "g6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "modalidad_de_contratacion",
+                      "expression": "`modalidad_de_contratacion`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "modalidad_de_contratacion",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    },
+                    "categorySize": {
+                      "number": 10,
+                      "type": "number-of-categories"
+                    }
+                  },
+                  "displayName": "Modalidad"
+                },
+                "x": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Contratos"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Contratos por modalidad (top 10)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 19,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "g7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "tipo_de_contrato",
+                      "expression": "`tipo_de_contrato`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "tipo_de_contrato",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    },
+                    "categorySize": {
+                      "number": 10,
+                      "type": "number-of-categories"
+                    }
+                  },
+                  "displayName": "Tipo"
+                },
+                "x": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Contratos"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Contratos por tipo de contrato (top 10)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 19,
+            "width": 2,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "g8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "rango_valor",
+                      "expression": "`rango_valor`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "rango_valor",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Rango de valor (COP)"
+                },
+                "y": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Contratos"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "¿De qué tamaño son los contratos? (número por rango de valor)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 24,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "g9",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "ciudad",
+                      "expression": "`ciudad`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "ciudad",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    },
+                    "categorySize": {
+                      "number": 15,
+                      "type": "number-of-categories"
+                    }
+                  },
+                  "displayName": "Ciudad"
+                },
+                "x": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Contratos"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Contratos por ciudad de la entidad (top 15)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 24,
+            "width": 3,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "hallazgos",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Lo que dicen los datos:** (1) La contratación crece cada año desde 2021 (2025: 110 mil contratos, 26 billones). (2) Está muy concentrada: el Distrito de Medellín y la Gobernación suman casi la mitad del valor. (3) Las pymes tienen el 13 % de los contratos y el 17 % del valor; el 82 % va a empresas grandes o sin dato de tamaño. (4) Solo se ha pagado el 37 % de lo contratado, con grandes diferencias: Envigado 69 %, Gobernación 9 %, ICBF 1 %. (5) La contratación directa (82 % de los contratos) se firma en 2 días; una subasta inversa tarda 36. (6) 21 mil contratos quedaron fuera por calidad, entre ellos 345 con valores imposibles de más de 1 billón."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 2
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS"
+    },
+    {
+      "name": "p2",
+      "displayName": "2 · Ejecución, tiempos y calidad",
+      "layout": [
+        {
+          "widget": {
+            "name": "t2",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Ejecución de pagos, tiempos y calidad del dato\n",
+                "¿Cuánto de lo contratado se ha pagado? ¿Cuánto tarda un proceso? ¿Qué quedó fuera por calidad?"
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "f2_anio",
+            "queries": [
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_anio",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "anio",
+                      "expression": "`anio`"
+                    },
+                    {
+                      "name": "anio_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": {
+                  "fields": [],
+                  "value": "Año de firma"
+                }
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "anio",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_anio"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "f2_estado",
+            "queries": [
+              {
+                "name": "f_ds_contratos_estado_contrato",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "estado_contrato",
+                      "expression": "`estado_contrato`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "estado_contrato",
+                    "displayName": "estado_contrato",
+                    "queryName": "f_ds_contratos_estado_contrato"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Estado del contrato"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "h1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_por_anio",
+                  "fields": [
+                    {
+                      "name": "anio",
+                      "expression": "`anio`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "`pct_pagado`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "anio",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Año"
+                },
+                "y": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "% pagado"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "% pagado por año de firma"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 3,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "h2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "estado_contrato",
+                      "expression": "`estado_contrato`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "estado_contrato",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Estado"
+                },
+                "x": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Contratos"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Contratos por estado"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 3,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "h3",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_top15",
+                  "fields": [
+                    {
+                      "name": "entidad",
+                      "expression": "`entidad`"
+                    },
+                    {
+                      "name": "contratos",
+                      "expression": "`contratos`"
+                    },
+                    {
+                      "name": "valor_billones",
+                      "expression": "`valor_billones`"
+                    },
+                    {
+                      "name": "pct_pagado",
+                      "expression": "`pct_pagado`"
+                    },
+                    {
+                      "name": "contratos_pyme",
+                      "expression": "`contratos_pyme`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "orders": [
+                    {
+                      "direction": "DESC",
+                      "expression": "`contratos`"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Ejecución por entidad: las 15 que más contratan (contratado vs pagado)"
+              },
+              "version": 2,
+              "rowsPerPage": 15,
+              "displayRowNumbers": true,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "entidad",
+                    "useForSearch": false,
+                    "displayName": "Entidad",
+                    "actions": {
+                      "hover": {
+                        "type": "tooltip",
+                        "tooltipTemplate": "{{ @ }}"
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "contratos",
+                    "useForSearch": false,
+                    "displayName": "Contratos",
+                    "actions": {
+                      "hover": {
+                        "type": "tooltip",
+                        "tooltipTemplate": "{{ @ }}"
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "valor_billones",
+                    "useForSearch": false,
+                    "displayName": "Valor (billones)",
+                    "actions": {
+                      "hover": {
+                        "type": "tooltip",
+                        "tooltipTemplate": "{{ @ }}"
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "pct_pagado",
+                    "useForSearch": false,
+                    "displayName": "% pagado",
+                    "actions": {
+                      "hover": {
+                        "type": "tooltip",
+                        "tooltipTemplate": "{{ @ }}"
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "contratos_pyme",
+                    "useForSearch": false,
+                    "displayName": "Contratos a pymes",
+                    "actions": {
+                      "hover": {
+                        "type": "tooltip",
+                        "tooltipTemplate": "{{ @ }}"
+                      }
+                    }
+                  }
+                ],
+                "rowOrder": [
+                  {
+                    "by": "column-reversed",
+                    "field": {
+                      "index": 1
+                    }
+                  }
+                ]
+              },
+              "data": {
+                "queryName": "main_query"
+              },
+              "itemsPerPage": 15
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 8,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "h4",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_modalidad",
+                  "fields": [
+                    {
+                      "name": "modalidad_de_contratacion",
+                      "expression": "`modalidad_de_contratacion`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "`dias_publicacion_a_firma`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "modalidad_de_contratacion",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Modalidad"
+                },
+                "x": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Días"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Días desde la publicación del proceso hasta la firma (promedio, por modalidad)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 14,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "h5",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_tipo",
+                  "fields": [
+                    {
+                      "name": "tipo_de_contrato",
+                      "expression": "`tipo_de_contrato`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "`duracion_dias`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "tipo_de_contrato",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Tipo"
+                },
+                "x": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Días"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Duración del contrato (días promedio, por tipo)"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 14,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "h6",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "dia_semana",
+                      "expression": "`dia_semana`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "dia_semana",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "Día"
+                },
+                "y": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Contratos"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "¿Qué día de la semana se firma?"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 20,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "h7",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "y",
+                      "expression": "COUNT(`*`)"
+                    },
+                    {
+                      "name": "tipo_dia",
+                      "expression": "`tipo_dia`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "pie",
+              "encodings": {
+                "angle": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Firmas en día hábil, fin de semana y festivo"
+                },
+                "color": {
+                  "fieldName": "tipo_dia",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "tipo_dia"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Firmas en día hábil, fin de semana y festivo"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 20,
+            "width": 6,
+            "height": 5
+          }
+        },
+        {
+          "widget": {
+            "name": "h8",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_dql",
+                  "fields": [
+                    {
+                      "name": "motivo",
+                      "expression": "`motivo`"
+                    },
+                    {
+                      "name": "y",
+                      "expression": "SUM(`registros`)"
+                    },
+                    {
+                      "name": "tabla",
+                      "expression": "`tabla`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "y": {
+                  "fieldName": "motivo",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  },
+                  "displayName": "Motivo del rechazo"
+                },
+                "x": {
+                  "fieldName": "y",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Registros"
+                },
+                "color": {
+                  "fieldName": "tabla",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "tabla"
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Registros rechazados por las reglas de calidad (esquema DQL)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 25,
+            "width": 12,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "t3",
+            "multilineTextboxSpec": {
+              "lines": [
+                "**Lectura:** los rechazados no entran a Gold. Los 345 contratos de más de 1 billón de pesos son errores de digitación en la fuente (hasta 776 mil billones); sin esa regla el valor total por año saldría inflado miles de veces."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 38,
+            "width": 12,
+            "height": 1
+          }
+        },
+        {
+          "widget": {
+            "name": "c1",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "anio",
+                      "expression": "`anio`"
+                    },
+                    {
+                      "name": "sum(valor_billones)",
+                      "expression": "SUM(`valor_billones`)"
+                    },
+                    {
+                      "name": "sum(pagado_billones)",
+                      "expression": "SUM(`pagado_billones`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Contratado vs pagado por año (billones COP)"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "anio",
+                  "displayName": "Año",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                },
+                "y": {
+                  "fields": [
+                    {
+                      "fieldName": "sum(valor_billones)",
+                      "displayName": "Contratado"
+                    },
+                    {
+                      "fieldName": "sum(pagado_billones)",
+                      "displayName": "Pagado"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 31,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "c2",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_top15",
+                  "fields": [
+                    {
+                      "name": "sum(valor_billones)",
+                      "expression": "SUM(`valor_billones`)"
+                    },
+                    {
+                      "name": "sum(pagado_billones)",
+                      "expression": "SUM(`pagado_billones`)"
+                    },
+                    {
+                      "name": "entidad",
+                      "expression": "`entidad`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "frame": {
+                "showTitle": true,
+                "title": "Contratado vs pagado — 15 entidades que más contratan (billones COP)"
+              },
+              "version": 3,
+              "mark": {
+                "layout": "group"
+              },
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fields": [
+                    {
+                      "fieldName": "sum(valor_billones)",
+                      "displayName": "Contratado"
+                    },
+                    {
+                      "fieldName": "sum(pagado_billones)",
+                      "displayName": "Pagado"
+                    }
+                  ],
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "y": {
+                  "fieldName": "entidad",
+                  "displayName": "Entidad",
+                  "scale": {
+                    "type": "categorical",
+                    "sort": {
+                      "by": "x-reversed"
+                    }
+                  }
+                },
+                "label": {
+                  "show": true
+                }
+              },
+              "data": {
+                "queryName": "main_query"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 31,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "f2_entidad",
+            "queries": [
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_entidad",
+                "query": {
+                  "datasetName": "ds_contratos",
+                  "fields": [
+                    {
+                      "name": "entidad",
+                      "expression": "`entidad`"
+                    },
+                    {
+                      "name": "entidad_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b6969052dcb250d651_entidad",
+                "query": {
+                  "datasetName": "ds_top_entidades",
+                  "fields": [
+                    {
+                      "name": "entidad",
+                      "expression": "`entidad`"
+                    },
+                    {
+                      "name": "entidad_associativity",
+                      "expression": "COUNT_IF(`associative_filter_predicate_group`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "frame": {
+                "showTitle": true,
+                "title": "Entidad"
+              },
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "entidad",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10adbbdd17b034c04845_entidad"
+                  },
+                  {
+                    "fieldName": "entidad",
+                    "queryName": "dashboards/01f1da418be31e1480e76001689552bd/datasets/01f1dae22f4e10b6969052dcb250d651_entidad"
+                  }
+                ]
+              }
+            }
+          },
+          "position": {
+            "x": 8,
+            "y": 2,
+            "width": 4,
+            "height": 1
+          }
+        }
+      ],
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1"
+    }
+  ]
+}
